@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VibeTrip - 감성 공간 탐색</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts (Noto Sans KR & Playfair Display) -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,600;1,400&display=swap" rel="stylesheet">
+    <!-- Leaflet.js for Interactive Maps -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#fdfbf7',
+                            100: '#f7f2e8',
+                            200: '#eee3d0',
+                            500: '#c59b68',
+                            600: '#ab7f4c',
+                            800: '#523a1e',
+                            900: '#2c1e0e',
+                        },
+                        stone: {
+                            850: '#211f1d',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Noto Sans KR', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #faf8f5;
+            color: #2c2a29;
+        }
+        .serif-font {
+            font-family: 'Playfair Display', serif;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1edeb;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #d4ceca;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #b5ada8;
+        }
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .editorial-shadow {
+            box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.08);
+        }
+        .card-hover-zoom img {
+            transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .card-hover-zoom:hover img {
+            transform: scale(1.05);
+        }
+        /* Leaflet custom map markers */
+        .custom-map-pin {
+            background-color: #2c1e0e;
+            color: white;
+            border-radius: 20px;
+            padding: 4px 10px;
+            font-size: 11px;
+            font-weight: 600;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+            border: 2px solid #ffffff;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-brand-200 selection:text-brand-900">
+
+    <!-- Navigation Bar -->
+    <header class="sticky top-0 z-40 bg-white/85 backdrop-blur-md border-b border-stone-200/60 transition-all">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <!-- Logo -->
+                <div class="flex items-center space-x-3 cursor-pointer" onclick="switchTab('feed')">
+                    <span class="w-9 h-9 rounded-full bg-stone-900 text-white flex items-center justify-center font-serif text-xl italic font-bold shadow-md">V</span>
+                    <div>
+                        <span class="font-serif text-xl tracking-tight font-semibold text-stone-900">VibeTrip</span>
+                        <span class="text-[10px] uppercase tracking-widest text-brand-600 block -mt-1 font-semibold">Curation</span>
+                    </div>
+                </div>
+
+                <!-- Central Search Bar (Desktop) -->
+                <div class="hidden md:flex flex-1 max-w-md mx-8">
+                    <div class="relative w-full">
+                        <input type="text" id="searchInput" oninput="handleSearch()" placeholder="지역, 공간 이름, 분위기 키워드 (예: 성수, 미니멀, 테라스)..." 
+                            class="w-full pl-10 pr-4 py-2 bg-stone-100/80 border border-transparent rounded-full text-sm text-stone-800 placeholder-stone-400 focus:bg-white focus:border-brand-500 focus:outline-none transition-all">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-2.5 text-stone-400 text-sm"></i>
+                    </div>
+                </div>
+
+                <!-- Navigation Tabs -->
+                <nav class="flex items-center space-x-1 sm:space-x-3">
+                    <button onclick="switchTab('feed')" id="nav-feed" class="nav-btn active px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium transition-all text-stone-900 bg-stone-100">
+                        <i class="fa-solid fa-compass mr-1.5"></i> 피드
+                    </button>
+                    <button onclick="switchTab('map')" id="nav-map" class="nav-btn px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium text-stone-600 hover:text-stone-900 transition-all">
+                        <i class="fa-solid fa-map-location-dot mr-1.5"></i> 지도
+                    </button>
+                    <button onclick="switchTab('ai')" id="nav-ai" class="nav-btn px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium text-stone-600 hover:text-stone-900 transition-all bg-gradient-to-r hover:from-brand-50 hover:to-amber-50">
+                        <i class="fa-solid fa-wand-magic-sparkles mr-1.5 text-amber-600"></i> AI 에디터
+                    </button>
+                    <button onclick="switchTab('saved')" id="nav-saved" class="nav-btn px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium text-stone-600 hover:text-stone-900 transition-all relative">
+                        <i class="fa-solid fa-bookmark mr-1.5"></i> 스크랩
+                        <span id="savedBadge" class="hidden absolute -top-1 -right-1 w-4 h-4 bg-brand-600 text-white text-[10px] rounded-full flex items-center justify-center font-bold">0</span>
+                    </button>
+                    <button onclick="openRegisterModal()" class="hidden sm:flex items-center justify-center w-9 h-9 rounded-full bg-stone-900 text-white hover:bg-stone-800 transition-all shadow-sm ml-2" title="새 제보하기">
+                        <i class="fa-solid fa-plus text-xs"></i>
+                    </button>
+                </nav>
+            </div>
+
+            <!-- Mobile Search Bar -->
+            <div class="pb-3 md:hidden">
+                <div class="relative w-full">
+                    <input type="text" id="searchInputMobile" oninput="handleSearchMobile()" placeholder="성수, 카페, 야경, 미니멀..." 
+                        class="w-full pl-9 pr-4 py-2 bg-stone-100 rounded-full text-xs text-stone-800 placeholder-stone-400 focus:outline-none">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-2.5 text-stone-400 text-xs"></i>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- TAB 1: FEED VIEW -->
+        <section id="tab-feed-view" class="space-y-8">
+            
+            <!-- Hero Editorial Banner Carousel -->
+            <div class="relative rounded-3xl overflow-hidden shadow-xl bg-stone-900 text-white min-h-[320px] sm:min-h-[380px] flex items-end p-6 sm:p-10">
+                <img id="heroBg" src="https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=1600&q=80" alt="Hero" class="absolute inset-0 w-full h-full object-cover opacity-60 transition-opacity duration-700">
+                <div class="absolute inset-0 bg-gradient-to-t from-stone-950 via-stone-900/40 to-transparent"></div>
+                
+                <div class="relative z-10 max-w-2xl space-y-3">
+                    <div class="inline-flex items-center space-x-2 bg-white/20 backdrop-blur-md px-3 py-1 rounded-full text-xs font-medium tracking-wide">
+                        <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                        <span>이번 주 에디터 Pick</span>
+                    </div>
+                    <h1 id="heroTitle" class="text-2xl sm:text-4xl font-bold font-serif leading-tight">가을 바람과 함께 거닐기 좋은 서순라길 감성 와인바 & 한옥 카페</h1>
+                    <p id="heroSubtitle" class="text-xs sm:text-sm text-stone-300 font-light line-clamp-2">돌담길 너머 고즈넉한 여유가 흐르는 숨은 공간들. 고즈넉함과 모던함이 절묘하게 교차하는 서순라길의 특별한 스폿을 소개합니다.</p>
+                    <div class="pt-2 flex items-center space-x-3">
+                        <button onclick="filterByTag('서순라길')" class="bg-white text-stone-900 hover:bg-brand-50 px-4 py-2 rounded-full text-xs font-semibold transition-all flex items-center shadow">
+                            컬렉션 둘러보기 <i class="fa-solid fa-arrow-right ml-2 text-[10px]"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Carousel Controls -->
+                <div class="absolute top-4 right-4 z-10 flex space-x-2">
+                    <button onclick="prevHero()" class="w-8 h-8 rounded-full bg-black/40 hover:bg-black/70 backdrop-blur-sm text-white text-xs flex items-center justify-center transition"><i class="fa-solid fa-chevron-left"></i></button>
+                    <button onclick="nextHero()" class="w-8 h-8 rounded-full bg-black/40 hover:bg-black/70 backdrop-blur-sm text-white text-xs flex items-center justify-center transition"><i class="fa-solid fa-chevron-right"></i></button>
+                </div>
+            </div>
+
+            <!-- Filter Bar Section -->
+            <div class="space-y-4">
+                <!-- Region Chips -->
+                <div class="flex items-center justify-between border-b border-stone-200/80 pb-3 overflow-x-auto hide-scrollbar">
+                    <div class="flex items-center space-x-2 shrink-0" id="regionFilters">
+                        <!-- Dynamic Region Buttons inserted here -->
+                    </div>
+                </div>
+
+                <!-- Vibe Mood Tags & Category Row -->
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center space-x-1.5 overflow-x-auto hide-scrollbar py-1" id="categoryFilters">
+                        <!-- Dynamic Category Buttons -->
+                    </div>
+
+                    <!-- Sort Dropdown -->
+                    <div class="flex items-center space-x-2 ml-auto text-xs text-stone-500">
+                        <span>정렬:</span>
+                        <select id="sortSelect" onchange="applyFilters()" class="bg-stone-100 border-none rounded-lg px-2.5 py-1.5 text-xs text-stone-800 font-medium focus:outline-none focus:ring-1 focus:ring-stone-400">
+                            <option value="popular">인기순</option>
+                            <option value="latest">최신순</option>
+                            <option value="rating">별점 높은순</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Spot Grid -->
+            <div>
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-lg font-bold text-stone-900 font-serif flex items-center">
+                        <span id="spotCount" class="text-brand-600 font-sans text-sm font-semibold mr-2">12</span> 개의 감성 공간
+                    </h2>
+                    <span id="activeFilterLabel" class="text-xs text-stone-500 italic">전체 공간 표시 중</span>
+                </div>
+
+                <div id="spotGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                    <!-- Dynamic Spot Cards -->
+                </div>
+
+                <!-- Empty State -->
+                <div id="emptyState" class="hidden text-center py-16 bg-white rounded-3xl border border-dashed border-stone-200">
+                    <i class="fa-solid fa-compass text-4xl text-stone-300 mb-3 block"></i>
+                    <p class="text-stone-700 font-medium">검색 조건에 맞는 공간이 없습니다.</p>
+                    <p class="text-xs text-stone-400 mt-1">다른 키워드나 필터를 선택해 보세요.</p>
+                    <button onclick="resetFilters()" class="mt-4 px-4 py-2 bg-stone-900 text-white rounded-full text-xs">필터 초기화</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: MAP VIEW -->
+        <section id="tab-map-view" class="hidden space-y-4">
+            <div class="flex flex-col md:flex-row gap-4 h-[calc(100vh-180px)] min-h-[500px]">
+                <!-- Sidebar Spot List -->
+                <div class="w-full md:w-80 lg:w-96 flex flex-col bg-white rounded-2xl border border-stone-200/80 shadow-sm overflow-hidden shrink-0">
+                    <div class="p-4 border-b border-stone-100 bg-stone-50/50 flex justify-between items-center">
+                        <div>
+                            <h3 class="font-bold text-stone-900 text-sm">지도에서 둘러보기</h3>
+                            <p class="text-[11px] text-stone-500">마커를 클릭하여 상세 정보를 확인하세요</p>
+                        </div>
+                        <span id="mapCount" class="bg-stone-200 text-stone-800 text-xs px-2 py-0.5 rounded-full font-bold">0</span>
+                    </div>
+                    <div id="mapSidebarList" class="flex-1 overflow-y-auto divide-y divide-stone-100 p-2 space-y-2">
+                        <!-- Dynamic Sidebar Cards -->
+                    </div>
+                </div>
+
+                <!-- Leaflet Interactive Map Container -->
+                <div class="flex-1 rounded-2xl overflow-hidden border border-stone-200/80 shadow-sm relative min-h-[350px]">
+                    <div id="leafletMap" class="w-full h-full z-10"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: AI CONCIERGE VIEW -->
+        <section id="tab-ai-view" class="hidden max-w-4xl mx-auto space-y-6">
+            <div class="bg-gradient-to-br from-stone-900 via-stone-850 to-stone-900 rounded-3xl p-6 sm:p-10 text-white shadow-xl relative overflow-hidden">
+                <div class="absolute -right-10 -top-10 w-60 h-60 bg-amber-500/10 rounded-full blur-3xl"></div>
+                <div class="relative z-10 space-y-4">
+                    <div class="inline-flex items-center space-x-2 bg-amber-400/20 text-amber-300 px-3 py-1 rounded-full text-xs font-semibold">
+                        <i class="fa-solid fa-sparkles"></i>
+                        <span>Gemini AI 핫플 코스 에디터</span>
+                    </div>
+                    <h2 class="text-2xl sm:text-3xl font-serif font-bold">당신만을 위한 취향 맞춤 주말 일정</h2>
+                    <p class="text-xs sm:text-sm text-stone-300 font-light max-w-xl">
+                        어디로 갈지 막막하신가요? 동행자, 기분, 희망 지역을 알려주시면 Gemini AI 에디터가 숨은 핫플레이스와 완벽한 동선을 추천해 드립니다.
+                    </p>
+
+                    <!-- AI Input Form -->
+                    <div class="pt-2 space-y-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <input type="text" id="aiRegion" placeholder="지역 (예: 성수, 안국, 제주 서귀포)" class="bg-white/10 border border-white/20 rounded-xl px-4 py-2.5 text-xs text-white placeholder-stone-400 focus:outline-none focus:bg-white/20">
+                            <input type="text" id="aiVibe" placeholder="원하는 분위기 (예: 조용한, 사진 맛집, LP음악)" class="bg-white/10 border border-white/20 rounded-xl px-4 py-2.5 text-xs text-white placeholder-stone-400 focus:outline-none focus:bg-white/20">
+                            <input type="text" id="aiCompanion" placeholder="동행 (예: 연인과 데이트, 혼자, 친구들과)" class="bg-white/10 border border-white/20 rounded-xl px-4 py-2.5 text-xs text-white placeholder-stone-400 focus:outline-none focus:bg-white/20">
+                        </div>
+
+                        <div class="flex items-center space-x-2">
+                            <input type="text" id="aiPrompt" placeholder="추가 요청사항 (예: 카페 -> 산책 -> 디너 코스로 추천해줘)" class="flex-1 bg-white/10 border border-white/20 rounded-xl px-4 py-2.5 text-xs text-white placeholder-stone-400 focus:outline-none focus:bg-white/20">
+                            <button onclick="generateAiItinerary()" id="aiSubmitBtn" class="bg-brand-500 hover:bg-brand-600 text-stone-900 px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center shrink-0 shadow-lg">
+                                <span>코스 생성</span> <i class="fa-solid fa-paper-plane ml-2"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AI Output Card -->
+            <div id="aiResultCard" class="hidden bg-white rounded-3xl p-6 sm:p-8 border border-stone-200/80 shadow-md space-y-6">
+                <div class="flex items-center justify-between border-b border-stone-100 pb-4">
+                    <div class="flex items-center space-x-3">
+                        <span class="w-10 h-10 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-lg">
+                            <i class="fa-solid fa-compass-drafting"></i>
+                        </span>
+                        <div>
+                            <h3 class="font-bold text-stone-900 text-base font-serif" id="aiResultTitle">AI 맞춤 추천 일정</h3>
+                            <p class="text-xs text-stone-500">Gemini가 제안하는 감성 동선 코스입니다</p>
+                        </div>
+                    </div>
+                    <button onclick="copyAiResult()" class="text-xs text-stone-500 hover:text-stone-900 bg-stone-100 px-3 py-1.5 rounded-lg transition">
+                        <i class="fa-regular fa-copy mr-1"></i> 복사하기
+                    </button>
+                </div>
+
+                <div id="aiContent" class="text-xs sm:text-sm text-stone-700 leading-relaxed whitespace-pre-line space-y-4 font-light">
+                    <!-- Dynamic AI output -->
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: SAVED SCRAPS VIEW -->
+        <section id="tab-saved-view" class="hidden space-y-6">
+            <div class="flex items-center justify-between border-b border-stone-200/80 pb-4">
+                <div>
+                    <h2 class="text-2xl font-serif font-bold text-stone-900">내 스크랩 컬렉션</h2>
+                    <p class="text-xs text-stone-500 mt-1">마음에 드는 공간을 모아 나만의 여행 리스트를 만들어보세요.</p>
+                </div>
+                <button onclick="clearAllSaved()" class="text-xs text-red-500 hover:underline">모두 삭제</button>
+            </div>
+
+            <div id="savedGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                <!-- Saved cards dynamic insertion -->
+            </div>
+
+            <div id="savedEmptyState" class="hidden text-center py-20 bg-white rounded-3xl border border-dashed border-stone-200">
+                <i class="fa-regular fa-bookmark text-4xl text-stone-300 mb-3 block"></i>
+                <p class="text-stone-700 font-medium">아직 스크랩한 장소가 없습니다.</p>
+                <p class="text-xs text-stone-400 mt-1">피드에서 하트 버튼을 눌러 관심 장소를 저장해보세요.</p>
+                <button onclick="switchTab('feed')" class="mt-4 px-4 py-2 bg-stone-900 text-white rounded-full text-xs">스폿 탐색하러 가기</button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- SPOT DETAIL MODAL -->
+    <div id="spotModal" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-3xl max-w-3xl w-full overflow-hidden shadow-2xl transform transition-all my-8 relative max-h-[90vh] flex flex-col">
+            <!-- Modal Close Button -->
+            <button onclick="closeSpotModal()" class="absolute top-4 right-4 z-20 w-10 h-10 rounded-full bg-black/50 hover:bg-black/70 text-white flex items-center justify-center transition">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+
+            <!-- Scrollable Content -->
+            <div class="overflow-y-auto flex-1">
+                <!-- Modal Hero Image -->
+                <div class="relative h-72 sm:h-96 w-full bg-stone-900">
+                    <img id="modalImg" src="" alt="Spot detail" class="w-full h-full object-cover">
+                    <div class="absolute inset-0 bg-gradient-to-t from-stone-950/80 via-transparent to-transparent"></div>
+                    <div class="absolute bottom-6 left-6 right-6 text-white space-y-1">
+                        <div class="flex items-center space-x-2">
+                            <span id="modalCategory" class="bg-white/20 backdrop-blur-md px-2.5 py-0.5 rounded-full text-[11px] font-semibold">카테고리</span>
+                            <span id="modalRegion" class="bg-brand-500/80 text-stone-900 font-bold px-2.5 py-0.5 rounded-full text-[11px]">지역</span>
+                        </div>
+                        <h2 id="modalTitle" class="text-2xl sm:text-3xl font-bold font-serif">장소 명</h2>
+                        <p id="modalAddress" class="text-xs text-stone-300 flex items-center">
+                            <i class="fa-solid fa-location-dot mr-1 text-amber-400"></i> <span id="modalAddressText">주소 위치</span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Modal Body Details -->
+                <div class="p-6 sm:p-8 space-y-6">
+                    <!-- Quick Info Stats -->
+                    <div class="grid grid-cols-3 gap-3 p-4 bg-stone-50 rounded-2xl border border-stone-100 text-center">
+                        <div>
+                            <p class="text-[10px] text-stone-400 uppercase font-semibold">별점</p>
+                            <p class="text-base font-bold text-stone-900 mt-0.5"><i class="fa-solid fa-star text-amber-400 text-xs"></i> <span id="modalRating">4.8</span></p>
+                        </div>
+                        <div class="border-x border-stone-200">
+                            <p class="text-[10px] text-stone-400 uppercase font-semibold">대표 키워드</p>
+                            <p id="modalMainVibe" class="text-xs font-bold text-brand-600 mt-0.5">감성카페</p>
+                        </div>
+                        <div>
+                            <p class="text-[10px] text-stone-400 uppercase font-semibold">영업 상태</p>
+                            <p class="text-xs font-bold text-emerald-600 mt-0.5">영업 중</p>
+                        </div>
+                    </div>
+
+                    <!-- Description -->
+                    <div class="space-y-2">
+                        <h4 class="text-sm font-bold text-stone-900 uppercase tracking-wider font-serif">에디터 스토리</h4>
+                        <p id="modalDesc" class="text-xs sm:text-sm text-stone-600 leading-relaxed font-light">
+                            설명 텍스트가 들어갑니다.
+                        </p>
+                    </div>
+
+                    <!-- Vibe Breakdown Tags -->
+                    <div class="space-y-2">
+                        <h4 class="text-sm font-bold text-stone-900 uppercase tracking-wider font-serif">공간 분위기 (Vibe)</h4>
+                        <div id="modalVibeTags" class="flex flex-wrap gap-2">
+                            <!-- Tags -->
+                        </div>
+                    </div>
+
+                    <!-- Additional Info -->
+                    <div class="space-y-3 pt-2 border-t border-stone-100 text-xs text-stone-600">
+                        <div class="flex items-center justify-between py-1">
+                            <span class="text-stone-400"><i class="fa-regular fa-clock mr-2"></i> 영업시간</span>
+                            <span id="modalHours" class="font-medium text-stone-800">11:00 - 22:00</span>
+                        </div>
+                        <div class="flex items-center justify-between py-1 border-t border-stone-100">
+                            <span class="text-stone-400"><i class="fa-solid fa-square-parking mr-2"></i> 주차 여부</span>
+                            <span id="modalParking" class="font-medium text-stone-800">주차 가능 (발렛 지원)</span>
+                        </div>
+                        <div class="flex items-center justify-between py-1 border-t border-stone-100">
+                            <span class="text-stone-400"><i class="fa-solid fa-paw mr-2"></i> 반려동물 동반</span>
+                            <span id="modalPet" class="font-medium text-stone-800">반려동물 케이지 지참시 동반 가능</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal Footer CTA -->
+            <div class="p-4 bg-stone-50 border-t border-stone-200/80 flex items-center justify-between">
+                <button id="modalSaveBtn" onclick="toggleModalSave()" class="px-5 py-2.5 rounded-xl border border-stone-300 text-stone-700 hover:bg-stone-100 text-xs font-semibold transition flex items-center">
+                    <i class="fa-regular fa-bookmark mr-2"></i> <span>저장하기</span>
+                </button>
+                <button onclick="shareSpot()" class="px-5 py-2.5 rounded-xl bg-stone-900 text-white hover:bg-stone-800 text-xs font-semibold transition flex items-center">
+                    <i class="fa-solid fa-share-nodes mr-2"></i> 공유하기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- REGISTER NEW SPOT MODAL -->
+    <div id="registerModal" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-5 relative">
+            <button onclick="closeRegisterModal()" class="absolute top-4 right-4 text-stone-400 hover:text-stone-800">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+            <h3 class="text-xl font-serif font-bold text-stone-900">나만의 숨은 핫플 제보하기</h3>
+            <p class="text-xs text-stone-500">다른 사람들과 공유하고 싶은 감성 공간 정보를 등록해주세요.</p>
+
+            <form onsubmit="handleRegisterSubmit(event)" class="space-y-3 text-xs">
+                <div>
+                    <label class="block text-stone-700 font-semibold mb-1">공간 이름</label>
+                    <input type="text" id="regTitle" required placeholder="예: 서촌 아키키 카페" class="w-full px-3 py-2 bg-stone-100 rounded-xl focus:bg-white focus:ring-1 focus:ring-stone-400 outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-stone-700 font-semibold mb-1">지역</label>
+                        <select id="regRegion" class="w-full px-3 py-2 bg-stone-100 rounded-xl outline-none">
+                            <option value="성수/서울숲">성수/서울숲</option>
+                            <option value="안국/서촌">안국/서촌</option>
+                            <option value="한남/이태원">한남/이태원</option>
+                            <option value="홍대/연남">홍대/연남</option>
+                            <option value="제주">제주</option>
+                            <option value="부산">부산</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-stone-700 font-semibold mb-1">카테고리</label>
+                        <select id="regCategory" class="w-full px-3 py-2 bg-stone-100 rounded-xl outline-none">
+                            <option value="카페">카페</option>
+                            <option value="전시/갤러리">전시/갤러리</option>
+                            <option value="식당/와인바">식당/와인바</option>
+                            <option value="팝업/소품샵">팝업/소품샵</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-stone-700 font-semibold mb-1">대표 이미지 URL</label>
+                    <input type="url" id="regImg" placeholder="https://images.unsplash.com/..." class="w-full px-3 py-2 bg-stone-100 rounded-xl focus:bg-white focus:ring-1 focus:ring-stone-400 outline-none">
+                </div>
+                <div>
+                    <label class="block text-stone-700 font-semibold mb-1">분위기 태그 (쉼표로 구분)</label>
+                    <input type="text" id="regVibes" placeholder="예: 고즈넉한, 테라스, LP음악, 통창뷰" class="w-full px-3 py-2 bg-stone-100 rounded-xl outline-none">
+                </div>
+                <div>
+                    <label class="block text-stone-700 font-semibold mb-1">공간 소개</label>
+                    <textarea id="regDesc" rows="3" required placeholder="이 공간만의 분위기와 특징을 알려주세요." class="w-full px-3 py-2 bg-stone-100 rounded-xl outline-none"></textarea>
+                </div>
+                <button type="submit" class="w-full py-3 bg-stone-900 text-white rounded-xl font-bold hover:bg-stone-800 transition">
+                    제보하기
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-6 right-6 z-50 bg-stone-900 text-white px-4 py-3 rounded-2xl shadow-2xl text-xs font-medium flex items-center space-x-2 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toastMsg">알림 메시지</span>
+    </div>
+
+    <script>
+        // Seed Spots Dataset
+        const seedSpots = [
+            {
+                id: 'spot-1',
+                title: '텅 비어있는 삶 (Tong empty)',
+                category: '카페',
+                region: '안국/서촌',
+                address: '서울 종로구 윤보선길 28 2층',
+                lat: 37.5772,
+                lng: 126.9835,
+                img: 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=800&q=80',
+                rating: 4.9,
+                vibes: ['통창뷰', '고즈넉한', '남산타워뷰', '작업하기좋은'],
+                desc: '창너머 인왕산과 남산타워가 한눈에 내려다보이는 창덕궁 근처 숨은 감성 카페입니다. 창밖 풍경을 바라보며 사색에 잠기기 좋은 공간입니다.',
+                hours: '10:00 - 21:00',
+                parking: '근처 공영주차장 이용',
+                pet: '반려동물 가능',
+                created: '2026-08-01'
+            },
+            {
+                id: 'spot-2',
+                title: '아모레성수 (Amore Seongsu)',
+                category: '팝업/소품샵',
+                region: '성수/서울숲',
+                address: '서울 성동구 아차산로11길 7',
+                lat: 37.5458,
+                lng: 127.0545,
+                img: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=800&q=80',
+                rating: 4.8,
+                vibes: ['미니멀', '사진맛집', '체험형', '가든뷰'],
+                desc: '자동차 정비소를 개조하여 만든 대형 아카이브 공간. 중앙 정원을 중심으로 다양한 뷰티 브랜드를 체험할 수 있는 성수동 필수 스폿입니다.',
+                hours: '10:30 - 20:30 (월요일 휴무)',
+                parking: '주차 불가능',
+                pet: '동반 불가',
+                created: '2026-08-05'
+            },
+            {
+                id: 'spot-3',
+                title: '서순라길 타파스바 묘동',
+                category: '식당/와인바',
+                region: '안국/서촌',
+                address: '서울 종로구 서순라길 89',
+                lat: 37.5741,
+                lng: 126.9930,
+                img: 'https://images.unsplash.com/photo-1510812431401-41d2bd2722f3?auto=format&fit=crop&w=800&q=80',
+                rating: 4.7,
+                vibes: ['야외테라스', '와인맛집', '돌담길뷰', '데이트'],
+                desc: '종묘 돌담길을 따라 걷다 만나는 스페인식 내추럴 와인바. 노을이 질 때 테라스 석에서 마시는 와인 한 잔이 낭만적인 곳입니다.',
+                hours: '17:00 - 24:00',
+                parking: '주차 불가',
+                pet: '야외 테라스 가능',
+                created: '2026-08-10'
+            },
+            {
+                id: 'spot-4',
+                title: '디뮤지엄 한남 (D Museum)',
+                category: '전시/갤러리',
+                region: '한남/이태원',
+                address: '서울 용산구 독서당로29길 5-6',
+                lat: 37.5365,
+                lng: 127.0118,
+                img: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?auto=format&fit=crop&w=800&q=80',
+                rating: 4.9,
+                vibes: ['전시맛집', '실내데이트', '감각적인', '인스타감성'],
+                desc: '감각적인 라이프스타일 전시와 현대 미술 작품을 조명하는 한남동의 대표 문화 예술 공간.',
+                hours: '11:00 - 18:00',
+                parking: '발렛 주차 가능',
+                pet: '동반 불가',
+                created: '2026-08-12'
+            },
+            {
+                id: 'spot-5',
+                title: '연남동 앤트러사이트',
+                category: '카페',
+                region: '홍대/연남',
+                address: '서울 마포구 성미산로 178',
+                lat: 37.5620,
+                lng: 126.9248,
+                img: 'https://images.unsplash.com/photo-1442512595331-e89e73853f31?auto=format&fit=crop&w=800&q=80',
+                rating: 4.6,
+                vibes: ['빈티지', '원두맛집', '조용한', '식물인테리어'],
+                desc: '어둡지만 차분한 조명 아래 스페셜티 커피 브랜드의 깊은 풍미를 느낄 수 있는 로스터리 카페.',
+                hours: '09:00 - 22:00',
+                parking: '매장 앞 2대',
+                pet: '반려동물 가능',
+                created: '2026-08-14'
+            },
+            {
+                id: 'spot-6',
+                title: '안돌오름 비밀의숲',
+                category: '자연/산책',
+                region: '제주',
+                address: '제주 제주시 구좌읍 송당리 2170',
+                lat: 33.4560,
+                lng: 126.7450,
+                img: 'https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=800&q=80',
+                rating: 4.9,
+                vibes: ['편백나무숲', '힐링', '포토존', '자연풍경'],
+                desc: '키 큰 편백나무들이 빽빽하게 우거져 차분한 이국적 신비로움을 선사하는 제주의 대표 숨은 산책길.',
+                hours: '09:00 - 18:30',
+                parking: '전용 주차장 있음',
+                pet: '목줄 착용시 동반 가능',
+                created: '2026-08-18'
+            },
+            {
+                id: 'spot-7',
+                title: '해운대 달맞이길 비비비당',
+                category: '카페',
+                region: '부산',
+                address: '부산 해운대구 달맞이길 239-1',
+                lat: 35.1580,
+                lng: 129.1820,
+                img: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=800&q=80',
+                rating: 4.8,
+                vibes: ['오션뷰', '전통찻집', '고즈넉한', '빙수맛집'],
+                desc: '달맞이 언덕 위에서 시원하게 트인 청사포 바다 표면을 바라보며 수제 전통차와 호박빙수를 맛보는 전통 찻집.',
+                hours: '10:30 - 22:00',
+                parking: '건물 주차장',
+                pet: '동반 불가',
+                created: '2026-08-20'
+            },
+            {
+                id: 'spot-8',
+                title: '대림창고 갤러리',
+                category: '전시/갤러리',
+                region: '성수/서울숲',
+                address: '서울 성동구 성수이로 78',
+                lat: 37.5412,
+                lng: 127.0560,
+                img: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=800&q=80',
+                rating: 4.7,
+                vibes: ['대형창고', '인더스트리얼', '갤러리카페', '천장높음'],
+                desc: '성수동의 인더스트리얼 감성을 대표하는 상징적인 창고형 갤러리 카페.',
+                hours: '11:00 - 22:00',
+                parking: '주차 불가능',
+                pet: '동반 불가',
+                created: '2026-08-22'
+            }
+        ];
+
+        const heroSlides = [
+            {
+                title: '가을 바람과 함께 거닐기 좋은 서순라길 감성 와인바 & 한옥 카페',
+                subtitle: '돌담길 너머 고즈넉한 여유가 흐르는 숨은 공간들. 고즈넉함과 모던함이 절묘하게 교차하는 서순라길의 특별한 스폿을 소개합니다.',
+                img: 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=1600&q=80',
+                tag: '서순라길'
+            },
+            {
+                title: '붉은 벽돌 건물 사이로 펼쳐지는 성수동 최신 팝업스토어 TOP 5',
+                subtitle: '트렌드가 살아 숨쉬는 성수의 예술적 영감 스폿. 이번 주 새롭게 오픈한 감각적인 공간들을 만나보세요.',
+                img: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=1600&q=80',
+                tag: '성수/서울숲'
+            },
+            {
+                title: '에메랄드빛 바다와 조화되는 제주의 숨겨진 비밀 산책길',
+                subtitle: '북적이는 관광지를 벗어나 조용히 사색을 즐길 수 있는 제주의 한적하고 감성적인 오름과 숲길.',
+                img: 'https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=1600&q=80',
+                tag: '제주'
+            }
+        ];
+
+        let currentHeroIdx = 0;
+        let spotsData = [];
+        let savedSpotIds = new Set();
+        let activeRegion = '전체';
+        let activeCategory = '전체';
+        let activeVibe = '전체';
+        let searchQuery = '';
+        let currentTab = 'feed';
+        let leafletMapInstance = null;
+        let mapMarkers = [];
+
+        window.addEventListener('DOMContentLoaded', () => {
+            // Load saved spots from localStorage
+            const localSaved = localStorage.getItem('vibetrip_saved');
+            if (localSaved) {
+                try {
+                    savedSpotIds = new Set(JSON.parse(localSaved));
+                } catch(e) {}
+            }
+
+            // Load local added spots
+            const localCustomSpots = localStorage.getItem('vibetrip_custom_spots');
+            let customSpots = [];
+            if (localCustomSpots) {
+                try {
+                    customSpots = JSON.parse(localCustomSpots);
+                } catch(e) {}
+            }
+
+            spotsData = [...seedSpots, ...customSpots];
+
+            renderFilterPills();
+            renderFeedGrid();
+            updateSavedBadge();
+
+            // Setup Auto Hero Slide
+            setInterval(() => {
+                if (currentTab === 'feed') {
+                    nextHero();
+                }
+            }, 6000);
+        });
+
+        function updateHero() {
+            const slide = heroSlides[currentHeroIdx];
+            const bg = document.getElementById('heroBg');
+            bg.style.opacity = '0.2';
+            setTimeout(() => {
+                bg.src = slide.img;
+                document.getElementById('heroTitle').innerText = slide.title;
+                document.getElementById('heroSubtitle').innerText = slide.subtitle;
+                bg.style.opacity = '0.6';
+            }, 300);
+        }
+
+        function nextHero() {
+            currentHeroIdx = (currentHeroIdx + 1) % heroSlides.length;
+            updateHero();
+        }
+
+        function prevHero() {
+            currentHeroIdx = (currentHeroIdx - 1 + heroSlides.length) % heroSlides.length;
+            updateHero();
+        }
+
+        function switchTab(tab) {
+            currentTab = tab;
+            const tabs = ['feed', 'map', 'ai', 'saved'];
+            tabs.forEach(t => {
+                const btn = document.getElementById(`nav-${t}`);
+                const view = document.getElementById(`tab-${t}-view`);
+                if (t === tab) {
+                    btn.classList.add('bg-stone-100', 'text-stone-900', 'active');
+                    btn.classList.remove('text-stone-600');
+                    view.classList.remove('hidden');
+                } else {
+                    btn.classList.remove('bg-stone-100', 'text-stone-900', 'active');
+                    btn.classList.add('text-stone-600');
+                    view.classList.add('hidden');
+                }
+            });
+
+            if (tab === 'map') {
+                setTimeout(initLeafletMap, 100);
+            } else if (tab === 'saved') {
+                renderSavedGrid();
+            }
+        }
+
+        function renderFilterPills() {
+            const regions = ['전체', '성수/서울숲', '안국/서촌', '한남/이태원', '홍대/연남', '제주', '부산'];
+            const categories = ['전체', '카페', '전시/갤러리', '식당/와인바', '팝업/소품샵', '자연/산책'];
+
+            const regContainer = document.getElementById('regionFilters');
+            regContainer.innerHTML = regions.map(r => `
+                <button onclick="setRegionFilter('${r}')" class="px-3.5 py-1.5 rounded-full text-xs font-medium transition-all ${activeRegion === r ? 'bg-stone-900 text-white shadow-sm' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'}">
+                    ${r}
+                </button>
+            `).join('');
+
+            const catContainer = document.getElementById('categoryFilters');
+            catContainer.innerHTML = categories.map(c => `
+                <button onclick="setCategoryFilter('${c}')" class="px-3 py-1 rounded-lg text-xs font-medium transition-all ${activeCategory === c ? 'bg-brand-500 text-stone-900 font-bold' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'}">
+                    ${c}
+                </button>
+            `).join('');
+        }
+
+        function setRegionFilter(r) {
+            activeRegion = r;
+            renderFilterPills();
+            applyFilters();
+        }
+
+        function setCategoryFilter(c) {
+            activeCategory = c;
+            renderFilterPills();
+            applyFilters();
+        }
+
+        function filterByTag(tag) {
+            searchQuery = tag;
+            document.getElementById('searchInput').value = tag;
+            switchTab('feed');
+            applyFilters();
+        }
+
+        function handleSearch() {
+            searchQuery = document.getElementById('searchInput').value.trim().toLowerCase();
+            applyFilters();
+        }
+
+        function handleSearchMobile() {
+            searchQuery = document.getElementById('searchInputMobile').value.trim().toLowerCase();
+            applyFilters();
+        }
+
+        function resetFilters() {
+            activeRegion = '전체';
+            activeCategory = '전체';
+            searchQuery = '';
+            document.getElementById('searchInput').value = '';
+            document.getElementById('searchInputMobile').value = '';
+            renderFilterPills();
+            applyFilters();
+        }
+
+        function getFilteredSpots() {
+            const sortVal = document.getElementById('sortSelect')?.value || 'popular';
+            
+            let filtered = spotsData.filter(spot => {
+                const matchRegion = activeRegion === '전체' || spot.region === activeRegion;
+                const matchCat = activeCategory === '전체' || spot.category === activeCategory;
+                
+                let matchSearch = true;
+                if (searchQuery) {
+                    const q = searchQuery.toLowerCase();
+                    const inTitle = spot.title.toLowerCase().includes(q);
+                    const inRegion = spot.region.toLowerCase().includes(q);
+                    const inCategory = spot.category.toLowerCase().includes(q);
+                    const inVibes = spot.vibes.some(v => v.toLowerCase().includes(q));
+                    const inDesc = spot.desc.toLowerCase().includes(q);
+                    matchSearch = inTitle || inRegion || inCategory || inVibes || inDesc;
+                }
+                return matchRegion && matchCat && matchSearch;
+            });
+
+            // Sorting
+            if (sortVal === 'rating') {
+                filtered.sort((a, b) => b.rating - a.rating);
+            } else if (sortVal === 'latest') {
+                filtered.sort((a, b) => new Date(b.created) - new Date(a.created));
+            } else { // popular
+                filtered.sort((a, b) => b.rating - a.rating);
+            }
+
+            return filtered;
+        }
+
+        function applyFilters() {
+            const list = getFilteredSpots();
+            document.getElementById('spotCount').innerText = list.length;
+            document.getElementById('activeFilterLabel').innerText = 
+                `${activeRegion !== '전체' ? activeRegion + ' · ' : ''}${activeCategory !== '전체' ? activeCategory : '전체 스폿'}`;
+
+            const grid = document.getElementById('spotGrid');
+            const emptyState = document.getElementById('emptyState');
+
+            if (list.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                grid.innerHTML = list.map(spot => createSpotCardHtml(spot)).join('');
+            }
+        }
+
+        function renderFeedGrid() {
+            applyFilters();
+        }
+
+        function createSpotCardHtml(spot) {
+            const isSaved = savedSpotIds.has(spot.id);
+            return `
+                <div class="group bg-white rounded-2xl overflow-hidden border border-stone-200/70 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col card-hover-zoom">
+                    <!-- Image Wrapper -->
+                    <div class="relative h-56 w-full overflow-hidden bg-stone-100 cursor-pointer" onclick="openSpotModal('${spot.id}')">
+                        <img src="${spot.img}" alt="${spot.title}" class="w-full h-full object-cover">
+                        <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                        
+                        <!-- Top Badges -->
+                        <div class="absolute top-3 left-3 flex items-center space-x-1.5">
+                            <span class="bg-white/90 backdrop-blur-md text-stone-900 text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-sm">
+                                ${spot.category}
+                            </span>
+                        </div>
+
+                        <!-- Bookmark Button -->
+                        <button onclick="event.stopPropagation(); toggleSaveSpot('${spot.id}')" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/80 hover:bg-white backdrop-blur-md text-stone-800 flex items-center justify-center transition shadow-sm">
+                            <i class="${isSaved ? 'fa-solid text-amber-600' : 'fa-regular'} fa-bookmark text-xs"></i>
+                        </button>
+
+                        <div class="absolute bottom-3 left-3 right-3 text-white flex justify-between items-end opacity-90">
+                            <span class="text-xs font-medium"><i class="fa-solid fa-location-dot text-amber-400 mr-1"></i>${spot.region}</span>
+                            <span class="text-xs font-bold bg-stone-900/80 px-2 py-0.5 rounded-md"><i class="fa-solid fa-star text-amber-400 mr-1"></i>${spot.rating}</span>
+                        </div>
+                    </div>
+
+                    <!-- Content -->
+                    <div class="p-4 flex-1 flex flex-col justify-between space-y-3">
+                        <div>
+                            <h3 onclick="openSpotModal('${spot.id}')" class="font-serif font-bold text-base text-stone-900 group-hover:text-brand-600 transition cursor-pointer line-clamp-1">
+                                ${spot.title}
+                            </h3>
+                            <p class="text-xs text-stone-500 line-clamp-2 mt-1 font-light leading-relaxed">
+                                ${spot.desc}
+                            </p>
+                        </div>
+
+                        <!-- Vibe Badges -->
+                        <div class="flex flex-wrap gap-1 pt-1 border-t border-stone-100">
+                            ${spot.vibes.slice(0, 3).map(v => `
+                                <span onclick="event.stopPropagation(); filterByTag('${v}')" class="bg-stone-100 hover:bg-stone-200 text-stone-600 text-[10px] px-2 py-0.5 rounded-md transition cursor-pointer">
+                                    #${v}
+                                </span>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function toggleSaveSpot(id) {
+            if (savedSpotIds.has(id)) {
+                savedSpotIds.delete(id);
+                showToast('스크랩에서 제거되었습니다.', 'info');
+            } else {
+                savedSpotIds.add(id);
+                showToast('나만의 스크랩에 저장되었습니다!', 'success');
+            }
+            localStorage.setItem('vibetrip_saved', JSON.stringify([...savedSpotIds]));
+            updateSavedBadge();
+            applyFilters();
+            if (currentTab === 'saved') renderSavedGrid();
+        }
+
+        function updateSavedBadge() {
+            const badge = document.getElementById('savedBadge');
+            if (savedSpotIds.size > 0) {
+                badge.innerText = savedSpotIds.size;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        function clearAllSaved() {
+            savedSpotIds.clear();
+            localStorage.setItem('vibetrip_saved', JSON.stringify([]));
+            updateSavedBadge();
+            renderSavedGrid();
+            showToast('스크랩이 초기화되었습니다.');
+        }
+
+        function renderSavedGrid() {
+            const grid = document.getElementById('savedGrid');
+            const empty = document.getElementById('savedEmptyState');
+            const savedList = spotsData.filter(s => savedSpotIds.has(s.id));
+
+            if (savedList.length === 0) {
+                grid.innerHTML = '';
+                empty.classList.remove('hidden');
+            } else {
+                empty.classList.add('hidden');
+                grid.innerHTML = savedList.map(spot => createSpotCardHtml(spot)).join('');
+            }
+        }
+
+        let activeModalSpotId = null;
+
+        function openSpotModal(id) {
+            const spot = spotsData.find(s => s.id === id);
+            if (!spot) return;
+
+            activeModalSpotId = id;
+            document.getElementById('modalImg').src = spot.img;
+            document.getElementById('modalTitle').innerText = spot.title;
+            document.getElementById('modalCategory').innerText = spot.category;
+            document.getElementById('modalRegion').innerText = spot.region;
+            document.getElementById('modalAddressText').innerText = spot.address;
+            document.getElementById('modalRating').innerText = spot.rating;
+            document.getElementById('modalMainVibe').innerText = spot.vibes[0] || '감성공간';
+            document.getElementById('modalDesc').innerText = spot.desc;
+            document.getElementById('modalHours').innerText = spot.hours;
+            document.getElementById('modalParking').innerText = spot.parking;
+            document.getElementById('modalPet').innerText = spot.pet;
+
+            const vibesContainer = document.getElementById('modalVibeTags');
+            vibesContainer.innerHTML = spot.vibes.map(v => `
+                <span class="bg-brand-50 text-brand-800 border border-brand-200 text-xs px-3 py-1 rounded-full font-medium">
+                    #${v}
+                </span>
+            `).join('');
+
+            updateModalSaveButton();
+            document.getElementById('spotModal').classList.remove('hidden');
+        }
+
+        function closeSpotModal() {
+            document.getElementById('spotModal').classList.add('hidden');
+        }
+
+        function updateModalSaveButton() {
+            const btn = document.getElementById('modalSaveBtn');
+            const isSaved = savedSpotIds.has(activeModalSpotId);
+            if (isSaved) {
+                btn.className = 'px-5 py-2.5 rounded-xl bg-amber-500 text-stone-900 text-xs font-bold transition flex items-center';
+                btn.innerHTML = `<i class="fa-solid fa-bookmark mr-2"></i> <span>저장됨</span>`;
+            } else {
+                btn.className = 'px-5 py-2.5 rounded-xl border border-stone-300 text-stone-700 hover:bg-stone-100 text-xs font-semibold transition flex items-center';
+                btn.innerHTML = `<i class="fa-regular fa-bookmark mr-2"></i> <span>저장하기</span>`;
+            }
+        }
+
+        function toggleModalSave() {
+            if (!activeModalSpotId) return;
+            toggleSaveSpot(activeModalSpotId);
+            updateModalSaveButton();
+        }
+
+        function shareSpot() {
+            const spot = spotsData.find(s => s.id === activeModalSpotId);
+            if (spot) {
+                const text = `[VibeTrip] 감성 공간 추천: ${spot.title} (${spot.region})\n주소: ${spot.address}`;
+                navigator.clipboard.writeText(text);
+                showToast('클립보드에 정보가 복사되었습니다!');
+            }
+        }
+
+        function initLeafletMap() {
+            if (!leafletMapInstance) {
+                // Initialize map centered on Seoul
+                leafletMapInstance = L.map('leafletMap').setView([37.55, 126.98], 11);
+
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; OpenStreetMap'
+                }).addTo(leafletMapInstance);
+            }
+
+            renderMapMarkersAndSidebar();
+        }
+
+        function renderMapMarkersAndSidebar() {
+            if (!leafletMapInstance) return;
+
+            // Clear existing markers
+            mapMarkers.forEach(m => leafletMapInstance.removeLayer(m));
+            mapMarkers = [];
+
+            const filteredList = getFilteredSpots();
+            document.getElementById('mapCount').innerText = filteredList.length;
+
+            const sidebarList = document.getElementById('mapSidebarList');
+            sidebarList.innerHTML = '';
+
+            filteredList.forEach(spot => {
+                // Custom Leaflet Marker
+                const customIcon = L.divIcon({
+                    className: 'custom-leaflet-pin',
+                    html: `<div class="custom-map-pin">${spot.title}</div>`,
+                    iconSize: [100, 30],
+                    iconAnchor: [50, 15]
+                });
+
+                const marker = L.marker([spot.lat, spot.lng], { icon: customIcon })
+                    .addTo(leafletMapInstance)
+                    .bindPopup(`
+                        <div style="width:180px;" class="space-y-1">
+                            <img src="${spot.img}" style="width:100%; height:100px; object-fit:cover; border-radius:8px;" />
+                            <p style="font-weight:bold; font-size:13px; margin-top:4px; font-family:'Playfair Display', serif;">${spot.title}</p>
+                            <p style="font-size:11px; color:#666;">${spot.region} · ${spot.category}</p>
+                            <button onclick="openSpotModal('${spot.id}')" style="width:100%; margin-top:6px; background:#2c1e0e; color:#fff; border:none; padding:4px; border-radius:6px; font-size:11px; cursor:pointer;">상세보기</button>
+                        </div>
+                    `);
+
+                mapMarkers.push(marker);
+
+                // Sidebar Card HTML
+                const card = document.createElement('div');
+                card.className = "p-2.5 rounded-xl hover:bg-stone-100 transition cursor-pointer flex items-center space-x-3";
+                card.onclick = () => {
+                    leafletMapInstance.flyTo([spot.lat, spot.lng], 14, { duration: 1 });
+                    marker.openPopup();
+                };
+                card.innerHTML = `
+                    <img src="${spot.img}" class="w-14 h-14 rounded-lg object-cover shrink-0">
+                    <div class="min-w-0 flex-1">
+                        <h4 class="font-bold text-xs text-stone-900 truncate font-serif">${spot.title}</h4>
+                        <p class="text-[11px] text-stone-500 truncate">${spot.region} · ${spot.category}</p>
+                        <p class="text-[10px] text-amber-600 font-semibold mt-0.5"><i class="fa-solid fa-star"></i> ${spot.rating}</p>
+                    </div>
+                `;
+                sidebarList.appendChild(card);
+            });
+
+            // Re-fit map bounds if markers exist
+            if (mapMarkers.length > 0) {
+                const group = new L.featureGroup(mapMarkers);
+                leafletMapInstance.fitBounds(group.getBounds().pad(0.1));
+            }
+        }
+
+        async function generateAiItinerary() {
+            const region = document.getElementById('aiRegion').value.trim() || '성수동';
+            const vibe = document.getElementById('aiVibe').value.trim() || '감성적이고 고즈넉한';
+            const companion = document.getElementById('aiCompanion').value.trim() || '친구와';
+            const prompt = document.getElementById('aiPrompt').value.trim() || '카페에서 디너까지 동선 짜줘';
+
+            const btn = document.getElementById('aiSubmitBtn');
+            const resultCard = document.getElementById('aiResultCard');
+            const contentDiv = document.getElementById('aiContent');
+
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner animate-spin"></i> <span>생성 중...</span>`;
+            resultCard.classList.remove('hidden');
+            contentDiv.innerHTML = `<p class="text-stone-400 italic animate-pulse"><i class="fa-solid fa-wand-magic-sparkles mr-2"></i>Gemini AI가 당신을 위한 최적의 감성 코스를 편집 중입니다...</p>`;
+
+            const userQuery = `지역: ${region}, 분위기: ${vibe}, 동행: ${companion}, 요청: ${prompt}. 위 정보를 바탕으로 데이트립(Daytrip) 감성의 주말 핫플레이스 탐색 코스를 추천해줘. 각 스폿별 이름, 분위기 포인트, 추천 메뉴/활동, 동선 팁을 정갈한 매거진 에디토리얼 스타일로 작성해줘.`;
+            const systemPrompt = "당신은 감성 여행 매거진의 수석 에디터입니다. 읽기 쉽고 고급스러운 톤앤매너로 답변해 주세요.";
+
+            const apiKey = ""; // Canvas runtime automatically supplies the API key
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: userQuery }] }],
+                        systemInstruction: { parts: [{ text: systemPrompt }] }
+                    })
+                });
+
+                const data = await response.json();
+                const aiText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                if (aiText) {
+                    document.getElementById('aiResultTitle').innerText = `${region} · ${companion} 떠나는 감성 코스`;
+                    contentDiv.innerText = aiText;
+                } else {
+                    contentDiv.innerText = "추천 코스를 생성할 수 없습니다. 잠시 후 다시 시도해보세요.";
+                }
+            } catch (err) {
+                console.error(err);
+                // Fallback demo response if fetch fails
+                contentDiv.innerText = `✨ [에디터 추천 코스: ${region} 감성 기행]\n\n1. 오전 11:00 - 브런치 카페 (따스한 햇살과 커피)\n- 분위기: ${vibe} 공간에서 마시는 스페셜티 드립 커피.\n\n2. 오후 14:00 - 로컬 소품샵 & 전시 감상\n- 포인트: 취향 가득한 감성 오브제 둘러보기.\n\n3. 저녁 18:00 - 와인바 / 분위기 있는 디너\n- 팁: ${companion} 함께 즐기는 낭만적인 야경 테라스석 추천.`;
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = `<span>코스 생성</span> <i class="fa-solid fa-paper-plane ml-2"></i>`;
+            }
+        }
+
+        function copyAiResult() {
+            const text = document.getElementById('aiContent').innerText;
+            navigator.clipboard.writeText(text);
+            showToast('AI 맞춤 코스가 복사되었습니다!');
+        }
+
+        function openRegisterModal() {
+            document.getElementById('registerModal').classList.remove('hidden');
+        }
+
+        function closeRegisterModal() {
+            document.getElementById('registerModal').classList.add('hidden');
+        }
+
+        function handleRegisterSubmit(e) {
+            e.preventDefault();
+            const title = document.getElementById('regTitle').value;
+            const region = document.getElementById('regRegion').value;
+            const category = document.getElementById('regCategory').value;
+            let img = document.getElementById('regImg').value;
+            const vibesStr = document.getElementById('regVibes').value;
+            const desc = document.getElementById('regDesc').value;
+
+            if (!img) {
+                img = 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=800&q=80';
+            }
+
+            const vibes = vibesStr.split(',').map(v => v.trim()).filter(v => v.length > 0);
+            if (vibes.length === 0) vibes.push('신규핫플', '감성공간');
+
+            const newSpot = {
+                id: 'spot-custom-' + Date.now(),
+                title: title,
+                category: category,
+                region: region,
+                address: `서울 ${region} 인근`,
+                lat: 37.54 + (Math.random() * 0.04 - 0.02),
+                lng: 127.04 + (Math.random() * 0.04 - 0.02),
+                img: img,
+                rating: 5.0,
+                vibes: vibes,
+                desc: desc,
+                hours: '11:00 - 21:00',
+                parking: '주차 정보 확인 필요',
+                pet: '동반 여부 확인 필요',
+                created: new Date().toISOString().split('T')[0]
+            };
+
+            spotsData.unshift(newSpot);
+
+            // Save custom spots in LocalStorage
+            const localCustomSpots = localStorage.getItem('vibetrip_custom_spots');
+            let customSpots = localCustomSpots ? JSON.parse(localCustomSpots) : [];
+            customSpots.unshift(newSpot);
+            localStorage.setItem('vibetrip_custom_spots', JSON.stringify(customSpots));
+
+            closeRegisterModal();
+            showToast('신규 핫플이 제보되었습니다!', 'success');
+            applyFilters();
+        }
+
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            const msgEl = document.getElementById('toastMsg');
+
+            msgEl.innerText = msg;
+            if (type === 'success') {
+                icon.className = 'fa-solid fa-circle-check text-emerald-400';
+            } else {
+                icon.className = 'fa-solid fa-circle-info text-amber-400';
+            }
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+                toast.classList.remove('translate-y-0', 'opacity-100');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
